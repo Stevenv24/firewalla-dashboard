@@ -21,6 +21,7 @@ services:
       - default
       - home
       - jb
+      - mail
     cap_drop:
       - ALL
     security_opt:
@@ -47,6 +48,7 @@ services:
       - default
       - home
       - jb
+      - mail
     # Same lock-down as the dashboard: nothing writable, no special powers.
     cap_drop:
       - ALL
@@ -77,4 +79,7 @@ networks:
     external: true
   jb:
     name: ${JB_NETWORK:-fwdash-jb_default}
+    external: true
+  mail:
+    name: ${MAIL_NETWORK:-fwdash-mail_default}
     external: true

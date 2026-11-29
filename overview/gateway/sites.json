@@ -1,4 +1,5 @@
 [
   {"id": "home", "name": "Home"},
-  {"id": "jb", "name": "Just Because"}
+  {"id": "jb", "name": "Just Because"},
+  {"id": "mail", "name": "Email"}
 ]
