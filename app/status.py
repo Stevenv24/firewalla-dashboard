@@ -29,6 +29,7 @@ from flows import (
     internet_flow_starts, persist_flow_history, publish_blocked_wan_hourly, publish_internet_flow_activity,
     recent_flow_device_name, record_blocked_wan_hourly, record_internet_traffic,
 )
+from throughput import throughput_note
 
 
 recent_flow_sequence = 0
@@ -1813,6 +1814,10 @@ def live_stats_worker():
                     state["ports"] = ports
                     state["interfaces"] = interfaces
                     wan_peaks_note(interfaces, state.get("internet_speedtest_results"))
+                    try:
+                        throughput_note(interfaces)   # the Throughput chart's time ranges (throughput.py)
+                    except Exception as exc:
+                        print("Throughput note error:", exc)
                     state["last_update"] = time.time()
                     state["connected"] = True
 

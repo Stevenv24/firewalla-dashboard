@@ -290,7 +290,7 @@
                 const events = (s.events || []).slice(0, allEvents ? 14 : 6).map(e =>
                     `<tr><td class="muted">${F.dateTime(e.at)}</td><td>${levelDot(e.level)}${F.esc(e.text)}</td></tr>`).join("");
 
-                const extras = statusExtras(data, s, ctx.history);
+                const extras = statusExtras(data, s, ctx.history, ctx);
                 const lat = s.latency || {};
                 // The dashboard's own ping test (last 10 minutes, connection in
                 // use) next to the router's: loss only the dashboard sees is
@@ -3272,7 +3272,7 @@
     // Overview merged into Status (owner, 22 Nov 2026): the glance cards (each
     // page's state, three numbers, a line; the card opens the page) and the
     // Throughput, Top Data Users and Claude Today boxes, drawn into Status.
-    function statusExtras(data, s, history) {
+    function statusExtras(data, s, history, tp = {}) {
         {
             const plural = (n, word) => `${F.count(n)} ${word}${n === 1 ? "" : "s"}`;
             // Status
@@ -3315,7 +3315,7 @@
             ].join("");
             // Throughput (the live chart the cards use)
             let chart = "";
-            try { chart = window.DashboardCards.types["wan-throughput"].render(data, { param: "all", history: history || [] }).html; }
+            try { chart = window.DashboardCards.types["wan-throughput"].render(data, { param: "all", history: history || [], tpRange: tp.tpRange, tpServer: tp.tpServer, clockOffset: tp.clockOffset }).html; }
             catch (err) { chart = `<div class="small bad">${F.esc(err.message)}</div>`; }
             const total = (data.interfaces || []).filter(i => i.network_type === "wan").reduce((t, i) => ({ rx: t.rx + (F.num(i.rx_mbps) || 0), tx: t.tx + (F.num(i.tx_mbps) || 0) }), { rx: 0, tx: 0 });
             // Top data users, last hour
@@ -3326,7 +3326,7 @@
             const cl = s.claude || {}, ct = cl.today || {};   // Claude Today (moved here from Outbound, 15 Nov 2026)
             // Throughput sits under the WAN 1 and WAN 2 boxes, as wide as
             // both (owner, 22 Nov 2026).
-            const throughputTile = `<section class="st-box ov-tp"><div class="st-head"><h2>Throughput <span class="small muted">· all WANs · 2 min</span></h2>
+            const throughputTile = `<section class="st-box ov-tp"><div class="st-head"><h2>Throughput <span class="small muted">· all WANs · ${F.esc((window.DashboardThroughputRangeLabel || (m => m + " min"))(tp.tpRange || 2))}</span></h2>
                 <span class="small"><span class="rx">↓ ${F.mbps(total.rx)}</span> · <span class="tx">↑ ${F.mbps(total.tx)}</span></span></div>${chart}</section>`;
             return {
                 cards,

@@ -807,19 +807,90 @@
     });
 
 
+    // The Throughput chart's time ranges (owner, 30 Nov 2026): minutes, button, "… ago".
+    const TP_RANGES = [[2, "2m", "2 min"], [5, "5m", "5 min"], [10, "10m", "10 min"], [30, "30m", "30 min"],
+        [60, "1h", "1 h"], [360, "6h", "6 h"], [720, "12h", "12 h"], [1440, "24h", "24 h"]];
+    const tpRangeLabel = minutes => (TP_RANGES.find(r => r[0] === minutes) || [0, "", `${minutes} min`])[2];
+
+    // A line chart placed by time: points sit at their own moment in the
+    // range, and a gap (router offline, dashboard restarted) stays a gap.
+    // series: [{label, cls, points: [[t, value]], latest, peak}]
+    function timeChart(series, options) {
+        const { now, span, gap } = options;
+        const start = now - span;
+        const all = series.flatMap(s => s.points.map(p => p[1]));
+        const max = niceMax(Math.max(0.001, ...all));
+        const lines = series.map(s => {
+            const runs = [];
+            let run = [], last = null;
+            s.points.forEach(([t, v]) => {
+                if (t < start) return;
+                if (last !== null && t - last > gap && run.length) { runs.push(run); run = []; }
+                const x = Math.min(100, Math.max(0, ((t - start) / span) * 100));
+                const y = 100 - (Math.max(0, v) / max) * 100;
+                run.push(x.toFixed(2) + "," + y.toFixed(2));
+                last = t;
+            });
+            if (run.length) runs.push(run);
+            return runs.map(r => `<polyline class="${s.cls}" points="${r.length === 1 ? r[0] + " " + r[0] : r.join(" ")}" vector-effect="non-scaling-stroke"/>`).join("");
+        }).join("");
+        const ticks = [1, 0.75, 0.5, 0.25, 0].map(f =>
+            `<div class="chart-tick" style="top:${(1 - f) * 100}%"><span>${F.mbps(max * f)}</span></div>`
+        ).join("");
+        const legend = series.map(s =>
+            `<span class="legend ${s.cls}"><i></i>${F.esc(s.label)} ${F.mbps(s.latest || 0)}<span class="muted small">&nbsp;· peak ${F.mbps(s.peak || 0)}</span></span>`
+        ).join("");
+        return `<div class="chart">
+            <div class="chart-legend">${legend}</div>
+            <div class="chart-area">
+                ${ticks}
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
+            </div>
+            <div class="chart-foot"><span>${F.esc(options.leftLabel || "")}</span>${options.note ? `<span>${options.note}</span>` : ""}<span>now</span></div>
+        </div>`;
+    }
+
     register({
         type: "wan-throughput",
         render(data, ctx) {
-            const samples = ctx.history.slice(-120);
-            const pick = s => ctx.param === "all" || !ctx.param ? s.total : (s.wans[ctx.param] || { rx: 0, tx: 0 });
+            const minutes = ctx.tpRange || 2;
+            const span = minutes * 60;
+            const now = Date.now() / 1000;
+            const live = ctx.history || [];
+            const server = (ctx.tpServer && ctx.tpServer.minutes === minutes) ? ctx.tpServer : { samples: [], step: null };
+            const step = server.step || (minutes <= 60 ? 10 : 60);
+            const offset = ctx.clockOffset || 0;   // server clock minus this PC's
+            const whole = !ctx.param || ctx.param === "all";
+            const pick = s => (whole ? s.total : (s.wans || {})[ctx.param]) || null;
+            // Saved buckets, placed at their middle on this PC's clock.
+            const saved = (server.samples || []).map(s => ({ t: s.t + step / 2 - offset, v: pick(s) })).filter(s => s.v);
+            let rows, gap;
+            if (minutes <= 10) {
+                // Live one-second readings; before this page opened, the saved 10-s buckets.
+                const firstLive = live.length ? live[0].t : now;
+                rows = saved.filter(s => s.t + step / 2 <= firstLive).concat(live.map(s => ({ t: s.t, v: pick(s) || { rx: 0, tx: 0 } })));
+                gap = Math.max(15, step * 2.5);
+            } else {
+                rows = saved;
+                gap = step * 2.5;
+            }
+            rows = rows.filter(r => r.t >= now - span);
+            const latest = live.length ? pick(live[live.length - 1]) || { rx: 0, tx: 0 } : rows.length ? rows[rows.length - 1].v : { rx: 0, tx: 0 };
+            const peak = key => Math.max(0, ...rows.map(r => r.v[key + "_peak"] ?? r.v[key] ?? 0));
+            const buttons = `<div class="tp-ranges" role="group" aria-label="Time range">${TP_RANGES.map(([m, label]) =>
+                `<button type="button" class="btn small${m === minutes ? " primary" : ""}" data-tp-range="${m}" aria-pressed="${m === minutes}">${label}</button>`).join("")}</div>`;
+            const covered = rows.length ? now - rows[0].t : 0;
+            const note = server.error ? `<span class="warn">history: ${F.esc(server.error)}</span>`
+                : minutes > 10 && covered < span * 0.9 ? (rows.length ? `recorded for ${F.duration(Math.round(covered))} so far` : "history is still being recorded") : "";
             return {
-                html: lineChart([
-                    { label: "Download", cls: "rx", values: samples.map(s => pick(s).rx) },
-                    { label: "Upload", cls: "tx", values: samples.map(s => pick(s).tx) }
-                ], { points: 120, leftLabel: "2 min ago" })
+                html: buttons + timeChart([
+                    { label: "Download", cls: "rx", points: rows.map(r => [r.t, r.v.rx]), latest: latest.rx, peak: peak("rx") },
+                    { label: "Upload", cls: "tx", points: rows.map(r => [r.t, r.v.tx]), latest: latest.tx, peak: peak("tx") }
+                ], { now, span, gap, leftLabel: `${tpRangeLabel(minutes)} ago`, note })
             };
         }
     });
+    window.DashboardThroughputRangeLabel = tpRangeLabel;
 
 
     // ------------------------------------------------------------------

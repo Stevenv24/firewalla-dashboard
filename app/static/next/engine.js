@@ -32,6 +32,10 @@
         lastSource: new Map(),   // each page's last data, drawn while a new address is read (sourceData)
         frozen: {},           // page -> when its data was frozen (Freeze, owner 18 Nov 2026)
         history: [],          // [{t, total:{rx,tx}, wans:{eth0:{rx,tx}}}]
+        // Throughput chart's time range in minutes (owner, 30 Nov 2026), and
+        // the server's saved history for it (/api/throughput-history).
+        tpRange: (() => { try { return Number(localStorage.getItem("firewallaTpRange")) || 2; } catch (_) { return 2; } })(),
+        tpServer: { minutes: null, samples: [], step: null, error: null, at: 0, loading: false },
         layouts: {},          // the saved settings file (the menu width and order)
         lastFetchOk: false,
         inFlight: false
@@ -190,7 +194,8 @@
         // left the page blank, with nothing to go on).
         let html;
         try {
-            html = state.data ? view.render(state.data, { source: sourceData(view, {}), filter: state.filter, history: state.history }) : F.empty("Waiting for data…");
+            html = state.data ? view.render(state.data, { source: sourceData(view, {}), filter: state.filter, history: state.history,
+                tpRange: state.tpRange, tpServer: state.tpServer, clockOffset: state.clockOffset || 0 }) : F.empty("Waiting for data…");
         } catch (error) {
             console.error("This page couldn't be drawn:", error);
             showMessage(`This page couldn't be drawn (${error?.message || error}). The dashboard itself is still running.`, "bad", 5000);
@@ -2034,6 +2039,7 @@
             state.lastFetchOk = true;
             navBadges();
             recordHistory(data);
+            throughputFetch();
             if (firstData) { showSite(); renderNav(); renderFilterBar(); renderPage(); }
             else refreshPage();
         } catch (error) {
@@ -2054,6 +2060,34 @@
         });
         state.history.push(sample);
         if (state.history.length > 600) state.history.splice(0, state.history.length - 600);
+    }
+
+    // The saved throughput history for the chosen range: read when the range
+    // changes, then every 10 s (up to 1 h) or every minute (longer), and only
+    // while the Status page (where the chart is) is open.
+    async function throughputFetch(force) {
+        const tp = state.tpServer, minutes = state.tpRange;
+        if (state.page !== "status" || tp.loading) return;
+        const age = Date.now() / 1000 - tp.at;
+        if (!force && tp.minutes === minutes && age < (minutes <= 60 ? 10 : 60)) return;
+        tp.loading = true;
+        try {
+            const r = await fetch(`/api/throughput-history?minutes=${minutes}`).then(x => x.json());
+            if (state.tpRange !== minutes) return;   // changed again meanwhile
+            Object.assign(tp, { minutes, samples: r.samples || [], step: r.step, error: r.error || null, at: Date.now() / 1000 });
+            refreshPage();
+        } catch (error) {
+            Object.assign(tp, { minutes, error: String(error?.message || error), at: Date.now() / 1000 });
+        } finally {
+            tp.loading = false;
+        }
+    }
+
+    function throughputRange(minutes) {
+        state.tpRange = minutes;
+        try { localStorage.setItem("firewallaTpRange", String(minutes)); } catch (_) { /* no storage */ }
+        refreshPage();
+        throughputFetch(true);
     }
 
     function updateLiveStatus() {
@@ -2270,6 +2304,11 @@
         // Scrolling yourself while the page waits to be scrolled back wins.
         ["wheel", "touchstart", "keydown"].forEach(t => window.addEventListener(t, () => clearInterval(scrollWanted), { passive: true }));
         if (history.state?.pop) { popPending = true; setTimeout(popReopen, 1500); }   // the equipment popup needs the first data
+        // The Throughput chart's range buttons (2 min to 24 h).
+        document.addEventListener("click", e => {
+            const b = e.target.closest?.("[data-tp-range]");
+            if (b) { e.preventDefault(); throughputRange(Number(b.dataset.tpRange)); }
+        });
         poll();
         setInterval(poll, 1000);
         document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); checkForUpdate(); } });

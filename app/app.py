@@ -54,6 +54,7 @@ from status import (
 from policy import (
     policy_worker,
 )
+from throughput import throughput_history_worker
 import connections   # noqa: F401  (its pages' addresses register when it loads)
 from accuracy import (
     accuracy_worker,
@@ -229,6 +230,7 @@ def startup():
         switch_status_worker,
         switch_fast_metrics_manager,
         switch_fast_metrics_watchdog,
+        throughput_history_worker,
         live_stats_worker,
         live_stats_watchdog,
         both_wan_speedtest_scheduler,

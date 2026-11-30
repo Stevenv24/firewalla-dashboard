@@ -971,6 +971,9 @@ dialog .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; mar
 .chart-tick > span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: var(--fs-small); color: var(--muted); white-space: nowrap; }
 .chart-tick .u { font-size: var(--fs-small); margin-left: 3px; }
 .chart-foot { display: flex; justify-content: space-between; margin-left: 64px; font-size: var(--fs-small); color: var(--muted); }
+/* Throughput time ranges (2 min to 24 h) */
+.tp-ranges { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+.tp-ranges .btn.small { padding: 2px 8px; min-width: 38px; }
 /* Equipment changes (Cards page): New / Removed / Ignored, Adopt and Remove */
 .equip-dialog { width: 520px; max-width: calc(100vw - 32px); }
 .equip-dialog p, .equip-dialog li { line-height: 1.45; }
